@@ -1,0 +1,4 @@
+id,type,title,summary,terms,aliases,evidence_label,evidence_path,links
+req:REQ-MODE-VISIBILITY,requirement,REQ-MODE-VISIBILITY Mode is visible,The active mode shall be visible through the local interface.,"mode,status,interface","active mode,current mode",Synthetic requirement row,requirements.csv#row-201,interface:FIELD-MODE|implemented by field|requirements.csv#row-201|0.9
+interface:FIELD-MODE,interface_field,FIELD-MODE Mode field,Represents the active mode value in the local interface contract.,"mode,interface","current mode field",Synthetic interface contract,contracts/interface.yaml#mode,
+test:TEST-MODE-VISIBILITY,test,TEST-MODE-VISIBILITY Mode value is reported,Verifies that the active mode field matches the configured mode.,"mode,test,interface","mode reporting test",Synthetic test plan,test_plan.csv#row-31,req:REQ-MODE-VISIBILITY|verifies requirement|test_plan.csv#row-31|0.8

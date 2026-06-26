@@ -1,0 +1,773 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Local Relation Graph Viewer v2</title>
+  <style>
+:root {
+  color-scheme: light;
+  --bg: #f7f8fb;
+  --panel: #ffffff;
+  --ink: #162033;
+  --muted: #667085;
+  --line: #d8dee9;
+  --soft: #edf1f7;
+  --blue: #2563eb;
+  --green: #0f766e;
+  --orange: #d97706;
+  --red: #be123c;
+  --violet: #7c3aed;
+  --shadow: 0 16px 40px rgba(20, 30, 55, 0.12);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--ink); font-family: Segoe UI, Inter, Arial, sans-serif; }
+body { overflow: hidden; }
+button, input, select { font: inherit; }
+.app { height: 100vh; display: grid; grid-template-rows: auto 1fr; }
+.topbar { display: grid; grid-template-columns: 1fr auto; gap: 16px; align-items: center; padding: 14px 18px; border-bottom: 1px solid var(--line); background: rgba(255,255,255,0.94); }
+.brand { display: flex; gap: 14px; align-items: baseline; min-width: 0; }
+.brand h1 { margin: 0; font-size: 18px; line-height: 1.2; font-weight: 700; }
+.brand span { color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.toolbar { display: flex; gap: 8px; align-items: center; min-width: 420px; }
+.search { width: 300px; border: 1px solid var(--line); border-radius: 8px; padding: 9px 11px; outline: none; background: #fff; color: var(--ink); }
+.search:focus { border-color: var(--blue); box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14); }
+.btn { border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink); padding: 8px 10px; cursor: pointer; }
+.btn:hover { background: var(--soft); }
+.btn.primary { background: var(--ink); color: #fff; border-color: var(--ink); }
+.workspace { min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: 0; }
+.graph-pane { position: relative; min-width: 0; background: linear-gradient(180deg, #fbfcff, #eef3f8); }
+#graphCanvas { width: 100%; height: 100%; display: block; cursor: grab; }
+#graphCanvas.dragging { cursor: grabbing; }
+.hud { position: absolute; left: 16px; bottom: 16px; display: flex; flex-wrap: wrap; max-width: calc(100% - 32px); gap: 8px; pointer-events: none; }
+.pill { background: rgba(255,255,255,0.86); border: 1px solid rgba(216,222,233,0.9); color: var(--muted); border-radius: 999px; padding: 6px 10px; font-size: 12px; box-shadow: 0 8px 24px rgba(20, 30, 55, 0.08); }
+.side { min-height: 0; border-left: 1px solid var(--line); background: var(--panel); display: grid; grid-template-rows: auto 1fr; }
+.side-head { padding: 14px 16px; border-bottom: 1px solid var(--line); display: grid; gap: 8px; }
+.side-head h2 { margin: 0; font-size: 15px; }
+.stats { display: flex; flex-wrap: wrap; gap: 6px; }
+.stat { border: 1px solid var(--line); background: var(--soft); color: var(--muted); border-radius: 7px; padding: 4px 7px; font-size: 12px; }
+.side-scroll { overflow: auto; padding: 14px 16px 24px; }
+.section { margin: 0 0 18px; }
+.section h3 { margin: 0 0 8px; font-size: 13px; color: #344054; }
+.title { margin: 0 0 6px; font-size: 17px; line-height: 1.25; }
+.summary { margin: 0 0 10px; color: var(--muted); line-height: 1.45; font-size: 13px; }
+.meta { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.tag { display: inline-flex; align-items: center; border: 1px solid var(--line); background: #fff; border-radius: 999px; color: #475467; padding: 4px 8px; font-size: 12px; max-width: 100%; }
+.tag.type { color: #fff; border-color: transparent; }
+.list { display: grid; gap: 8px; }
+.item { border: 1px solid var(--line); border-radius: 8px; padding: 9px; background: #fff; }
+.item button.linkish { border: 0; padding: 0; background: transparent; color: var(--blue); cursor: pointer; text-align: left; font-weight: 600; }
+.item .small { color: var(--muted); font-size: 12px; line-height: 1.4; margin-top: 4px; }
+.review-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.chip-btn { border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 4px 8px; cursor: pointer; font-size: 12px; color: #344054; }
+.chip-btn.active { background: #162033; border-color: #162033; color: #fff; }
+.chip-btn[data-status="wrong"].active { background: var(--red); border-color: var(--red); }
+.chip-btn[data-status="needs-review"].active { background: var(--orange); border-color: var(--orange); }
+.chip-btn[data-status="valid"].active { background: var(--green); border-color: var(--green); }
+.form-grid { display: grid; gap: 8px; }
+.input { width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; outline: none; }
+.input:focus { border-color: var(--blue); box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12); }
+.empty { color: var(--muted); border: 1px dashed var(--line); border-radius: 8px; padding: 12px; font-size: 13px; background: #fbfcff; }
+@media (max-width: 900px) {
+  body { overflow: auto; }
+  .app { height: auto; min-height: 100vh; }
+  .topbar { grid-template-columns: 1fr; }
+  .toolbar { min-width: 0; flex-wrap: wrap; }
+  .search { width: min(100%, 360px); }
+  .workspace { grid-template-columns: 1fr; grid-template-rows: 66vh auto; }
+  .side { border-left: 0; border-top: 1px solid var(--line); }
+}
+</style>
+</head>
+<body>
+  <main class="app">
+    <header class="topbar">
+      <div class="brand">
+        <h1>Local Relation Graph Viewer v2</h1>
+        <span id="datasetLabel"></span>
+      </div>
+      <div class="toolbar">
+        <input id="searchInput" class="search" aria-label="Search graph" placeholder="Search terms, ids, aliases, evidence" />
+        <button id="clearSearch" class="btn">Clear</button>
+        <button id="clearSelection" class="btn">Reset Selection</button>
+      </div>
+    </header>
+    <section class="workspace">
+      <section class="graph-pane">
+        <canvas id="graphCanvas"></canvas>
+        <div id="hud" class="hud"></div>
+      </section>
+      <aside class="side">
+        <div class="side-head">
+          <h2 id="sideTitle">Search Review</h2>
+          <div id="sideStats" class="stats"></div>
+        </div>
+        <div id="sideContent" class="side-scroll"></div>
+      </aside>
+    </section>
+  </main>
+  <datalist id="nodeIds"></datalist>
+  <script type="application/json" id="graph-data">{"datasetLabel":"Synthetic relation review sample","datasetId":"cdf83aa8eb36a57a","nodes":[{"id":"decision:DEC-STATE-NAMING","type":"decision","title":"DEC-STATE-NAMING Use phase for lifecycle state","summary":"Chooses the term phase as the preferred label for lifecycle state in public interfaces.","terms":["phase","state","naming"],"aliases":["state naming decision","lifecycle terminology"],"evidence":[{"label":"Synthetic decision note","path":"decisions/0003-state-naming.md"}],"confidence":null,"review_status":"unreviewed","kind":"record","degree":6,"explicit_degree":3,"search_text":"decision:DEC-STATE-NAMING decision DEC-STATE-NAMING Use phase for lifecycle state Chooses the term phase as the preferred label for lifecycle state in public interfaces. phase state naming state naming decision lifecycle terminology Synthetic decision note decisions/0003-state-naming.md mentions term mentions term mentions term uses naming decision follows naming decision supports wording"},{"id":"interface:FIELD-CURRENT-PHASE","type":"interface_field","title":"FIELD-CURRENT-PHASE Current phase field","summary":"Represents the active process phase in the local interface contract.","terms":["phase","interface","state"],"aliases":["current stage","active phase"],"evidence":[{"label":"Synthetic interface contract","path":"contracts/interface.yaml#current_phase"}],"confidence":null,"review_status":"unreviewed","kind":"record","degree":6,"explicit_degree":3,"search_text":"interface:FIELD-CURRENT-PHASE interface_field FIELD-CURRENT-PHASE Current phase field Represents the active process phase in the local interface contract. phase interface state current stage active phase Synthetic interface contract contracts/interface.yaml#current_phase mentions term mentions term mentions term implemented by field updates signal payload follows naming decision"},{"id":"interface:FIELD-STATUS-CODE","type":"interface_field","title":"FIELD-STATUS-CODE Status code field","summary":"Carries the current status code for normal, pending, and error states.","terms":["status","error","interface"],"aliases":["result code","process status"],"evidence":[{"label":"Synthetic interface contract","path":"contracts/interface.yaml#status_code"}],"confidence":null,"review_status":"unreviewed","kind":"record","degree":5,"explicit_degree":2,"search_text":"interface:FIELD-STATUS-CODE interface_field FIELD-STATUS-CODE Status code field Carries the current status code for normal, pending, and error states. status error interface result code process status Synthetic interface contract contracts/interface.yaml#status_code mentions term mentions term mentions term implemented by field checked by test"},{"id":"interface:FIELD-THRESHOLD","type":"interface_field","title":"FIELD-THRESHOLD Threshold field","summary":"Configures the threshold value used by the process validation logic.","terms":["threshold","configuration","range"],"aliases":["limit value","configured bound"],"evidence":[{"label":"Synthetic interface contract","path":"contracts/interface.yaml#threshold"}],"confidence":null,"review_status":"unreviewed","kind":"record","degree":5,"explicit_degree":2,"search_text":"interface:FIELD-THRESHOLD interface_field FIELD-THRESHOLD Threshold field Configures the threshold value used by the process validation logic. threshold configuration range limit value configured bound Synthetic interface contract contracts/interface.yaml#threshold mentions term mentions term mentions term implemented by field checked by test"},{"id":"req:REQ-ERROR-REPORTING","type":"requirement","title":"REQ-ERROR-REPORTING Error status is visible","summary":"The process shall expose a clear error status when validation fails.","terms":["error","status","validation"],"aliases":["failure status","diagnostic status"],"evidence":[{"label":"Synthetic requirement row","path":"requirements.csv#row-118"}],"confidence":null,"review_status":"unreviewed","kind":"record","degree":6,"explicit_degree":3,"search_text":"req:REQ-ERROR-REPORTING requirement REQ-ERROR-REPORTING Error status is visible The process shall expose a clear error status when validation fails. error status validation failure status diagnostic status Synthetic requirement row requirements.csv#row-118 mentions term mentions term mentions term also verifies requirement implemented by field verified by test"},{"id":"req:REQ-PHASE-ORDER","type":"requirement","title":"REQ-PHASE-ORDER Phase order is deterministic","summary":"The process shall advance through defined phases in a deterministic order and reject invalid backward transitions.","terms":["phase","transition","deterministic order"],"aliases":["ordered state change","stage order"],"evidence":[{"label":"Synthetic requirement row","path":"requirements.csv#row-101"}],"confidence":null,"review_status":"unreviewed","kind":"record","degree":8,"explicit_degree":5,"search_text":"req:REQ-PHASE-ORDER requirement REQ-PHASE-ORDER Phase order is deterministic The process shall advance through defined phases in a deterministic order and reject invalid backward transitions. phase transition deterministic order ordered state change stage order Synthetic requirement row requirements.csv#row-101 mentions term mentions term mentions term explains requirement context implemented by field verified by test observable through signal supports wording"},{"id":"req:REQ-THRESHOLD-RANGE","type":"requirement","title":"REQ-THRESHOLD-RANGE Threshold range is bounded","summary":"The process shall reject threshold values outside the configured minimum and maximum range.","terms":["threshold","range","validation"],"aliases":["limit range","bounds check"],"evidence":[{"label":"Synthetic requirement row","path":"requirements.csv#row-143"}],"confidence":null,"review_status":"unreviewed","kind":"record","degree":5,"explicit_degree":2,"search_text":"req:REQ-THRESHOLD-RANGE requirement REQ-THRESHOLD-RANGE Threshold range is bounded The process shall reject threshold values outside the configured minimum and maximum range. threshold range validation limit range bounds check Synthetic requirement row requirements.csv#row-143 mentions term mentions term mentions term implemented by field verified by test"},{"id":"signal:SIG-PHASE-CHANGED","type":"signal","title":"SIG-PHASE-CHANGED Phase changed signal","summary":"Emitted when the active phase changes and includes the previous and next phase values.","terms":["phase","signal","event","transition"],"aliases":["stage changed event","state transition event"],"evidence":[{"label":"Synthetic signal catalog","path":"signal_catalog.csv#phase-changed"}],"confidence":null,"review_status":"unreviewed","kind":"record","degree":7,"explicit_degree":3,"search_text":"signal:SIG-PHASE-CHANGED signal SIG-PHASE-CHANGED Phase changed signal Emitted when the active phase changes and includes the previous and next phase values. phase signal event transition stage changed event state transition event Synthetic signal catalog signal_catalog.csv#phase-changed mentions term mentions term mentions term mentions term observable through signal updates signal payload observed during test"},{"id":"term:completion","type":"term","title":"completion","summary":"Concept term shared by local records: completion","terms":["completion"],"aliases":[],"evidence":[],"confidence":null,"review_status":"unreviewed","kind":"term","degree":1,"explicit_degree":0,"search_text":"term:completion term completion Concept term shared by local records: completion completion   mentions term"},{"id":"term:configuration","type":"term","title":"configuration","summary":"Concept term shared by local records: configuration","terms":["configuration"],"aliases":[],"evidence":[],"confidence":null,"review_status":"unreviewed","kind":"term","degree":1,"explicit_degree":0,"search_text":"term:configuration term configuration Concept term shared by local records: configuration configuration   mentions term"},{"id":"term:deterministic-order","type":"term","title":"deterministic order","summary":"Concept term shared by local records: deterministic order","terms":["deterministic order"],"aliases":[],"evidence":[],"confidence":null,"review_status":"unreviewed","kind":"term","degree":1,"explicit_degree":0,"search_text":"term:deterministic-order term deterministic order Concept term shared by local records: deterministic order deterministic order   mentions term"},{"id":"term:error","type":"term","title":"error","summary":"Concept term shared by local records: error","terms":["error"],"aliases":[],"evidence":[],"confidence":null,"review_status":"unreviewed","kind":"term","degree":3,"explicit_degree":0,"search_text":"term:error term error Concept term shared by local records: error error   mentions term mentions term mentions term"},{"id":"term:event","type":"term","title":"event","summary":"Concept term shared by local records: event","terms":["event"],"aliases":[],"evidence":[],"confidence":null,"review_status":"unreviewed","kind":"term","degree":1,"explicit_degree":0,"search_text":"term:event term event Concept term shared by local records: event event   mentions term"},{"id":"term:interface","type":"term","title":"interface","summary":"Concept term shared by local records: interface","terms":["interface"],"aliases":[],"evidence":[],"confidence":null,"review_status":"unreviewed","kind":"term","degree":2,"explicit_degree":0,"search_text":"term:interface term interface Concept term shared by local records: interface interface   mentions term mentions term"},{"id":"term:naming","type":"term","title":"naming","summary":"Concept term shared by local records: naming","terms":["naming"],"aliases":[],"evidence":[],"confidence":null,"review_status":"unreviewed","kind":"term","degree":1,"explicit_degree":0,"search_text":"term:naming term naming Concept term shared by local records: naming naming   mentions term"},{"id":"term:negative-test","type":"term","title":"negative test","summary":"Concept term shared by local records: negative test","terms":["negative test"],"aliases":[],"evidence":[],"confidence":null,"review_status":"unreviewed","kind":"term","degree":2,"explicit_degree":0,"search_text":"term:negative-test term negative test Concept term shared by local records: negative test negative test   mentions term mentions term"},{"id":"term:phase","type":"term","title":"phase","summary":"Concept term shared by local records: phase","terms":["phase"],"aliases":[],"evidence":[],"confidence":null,"review_status":"unreviewed","kind":"term","degree":5,"explicit_degree":0,"search_text":"term:phase term phase Concept term shared by local records: phase phase   mentions term mentions term mentions term mentions term mentions term"},{"id":"term:range","type":"term","title":"range","summary":"Concept term shared by local records: range","terms":["range"],"aliases":[],"evidence":[],"confidence":null,"review_status":"unreviewed","kind":"term","degree":3,"explicit_degree":0,"search_text":"term:range term range Concept term shared by local records: range range   mentions term mentions term mentions term"},{"id":"term:signal","type":"term","title":"signal","summary":"Concept term shared by local records: signal","terms":["signal"],"aliases":[],"evidence":[],"confidence":null,"review_status":"unreviewed","kind":"term","degree":1,"explicit_degree":0,"search_text":"term:signal term signal Concept term shared by local records: signal signal   mentions term"},{"id":"term:state","type":"term","title":"state","summary":"Concept term shared by local records: state","terms":["state"],"aliases":[],"evidence":[],"confidence":null,"review_status":"unreviewed","kind":"term","degree":3,"explicit_degree":0,"search_text":"term:state term state Concept term shared by local records: state state   mentions term mentions term mentions term"},{"id":"term:status","type":"term","title":"status","summary":"Concept term shared by local records: status","terms":["status"],"aliases":[],"evidence":[],"confidence":null,"review_status":"unreviewed","kind":"term","degree":3,"explicit_degree":0,"search_text":"term:status term status Concept term shared by local records: status status   mentions term mentions term mentions term"},{"id":"term:threshold","type":"term","title":"threshold","summary":"Concept term shared by local records: threshold","terms":["threshold"],"aliases":[],"evidence":[],"confidence":null,"review_status":"unreviewed","kind":"term","degree":3,"explicit_degree":0,"search_text":"term:threshold term threshold Concept term shared by local records: threshold threshold   mentions term mentions term mentions term"},{"id":"term:transition","type":"term","title":"transition","summary":"Concept term shared by local records: transition","terms":["transition"],"aliases":[],"evidence":[],"confidence":null,"review_status":"unreviewed","kind":"term","degree":4,"explicit_degree":0,"search_text":"term:transition term transition Concept term shared by local records: transition transition   mentions term mentions term mentions term mentions term"},{"id":"term:validation","type":"term","title":"validation","summary":"Concept term shared by local records: validation","terms":["validation"],"aliases":[],"evidence":[],"confidence":null,"review_status":"unreviewed","kind":"term","degree":4,"explicit_degree":0,"search_text":"term:validation term validation Concept term shared by local records: validation validation   mentions term mentions term mentions term mentions term"},{"id":"test:TEST-ERROR-STATUS","type":"test","title":"TEST-ERROR-STATUS Error status is reported","summary":"Verifies that a validation failure produces a stable error status code.","terms":["status","error","validation"],"aliases":["failure code test"],"evidence":[{"label":"Synthetic test plan","path":"test_plan.csv#row-14"}],"confidence":null,"review_status":"unreviewed","kind":"record","degree":5,"explicit_degree":2,"search_text":"test:TEST-ERROR-STATUS test TEST-ERROR-STATUS Error status is reported Verifies that a validation failure produces a stable error status code. status error validation failure code test Synthetic test plan test_plan.csv#row-14 mentions term mentions term mentions term verified by test checked by test"},{"id":"test:TEST-INVALID-TRANSITION","type":"test","title":"TEST-INVALID-TRANSITION Reject invalid transition","summary":"Checks that an invalid transition is rejected and that no completion state is reported.","terms":["transition","validation","negative test"],"aliases":["invalid state change","rejection test"],"evidence":[{"label":"Synthetic test plan","path":"test_plan.csv#row-8"}],"confidence":null,"review_status":"unreviewed","kind":"record","degree":6,"explicit_degree":3,"search_text":"test:TEST-INVALID-TRANSITION test TEST-INVALID-TRANSITION Reject invalid transition Checks that an invalid transition is rejected and that no completion state is reported. transition validation negative test invalid state change rejection test Synthetic test plan test_plan.csv#row-8 mentions term mentions term mentions term verified by test observed during test also verifies requirement"},{"id":"test:TEST-THRESHOLD-BOUNDS","type":"test","title":"TEST-THRESHOLD-BOUNDS Reject threshold outside bounds","summary":"Verifies that values below the minimum or above the maximum are rejected.","terms":["threshold","range","negative test"],"aliases":["bounds test","limit rejection test"],"evidence":[{"label":"Synthetic test plan","path":"test_plan.csv#row-21"}],"confidence":null,"review_status":"unreviewed","kind":"record","degree":5,"explicit_degree":2,"search_text":"test:TEST-THRESHOLD-BOUNDS test TEST-THRESHOLD-BOUNDS Reject threshold outside bounds Verifies that values below the minimum or above the maximum are rejected. threshold range negative test bounds test limit rejection test Synthetic test plan test_plan.csv#row-21 mentions term mentions term mentions term verified by test checked by test"},{"id":"wiki:operation-lifecycle","type":"wiki","title":"Operation lifecycle overview","summary":"Defines the common stages used to describe a controlled process from initialization to completion.","terms":["phase","state","transition","completion"],"aliases":["stage","lifecycle step"],"evidence":[{"label":"Synthetic wiki note","path":"docs/wiki/process-overview.md#lifecycle"}],"confidence":null,"review_status":"unreviewed","kind":"record","degree":6,"explicit_degree":2,"search_text":"wiki:operation-lifecycle wiki Operation lifecycle overview Defines the common stages used to describe a controlled process from initialization to completion. phase state transition completion stage lifecycle step Synthetic wiki note docs/wiki/process-overview.md#lifecycle mentions term mentions term mentions term mentions term explains requirement context uses naming decision"}],"edges":[{"id":"edge:0","source":"wiki:operation-lifecycle","target":"term:phase","relation":"mentions term","evidence":"","weight":0.35,"kind":"term"},{"id":"edge:1","source":"wiki:operation-lifecycle","target":"term:state","relation":"mentions term","evidence":"","weight":0.35,"kind":"term"},{"id":"edge:2","source":"wiki:operation-lifecycle","target":"term:transition","relation":"mentions term","evidence":"","weight":0.35,"kind":"term"},{"id":"edge:3","source":"wiki:operation-lifecycle","target":"term:completion","relation":"mentions term","evidence":"","weight":0.35,"kind":"term"},{"id":"edge:4","source":"req:REQ-PHASE-ORDER","target":"term:phase","relation":"mentions term","evidence":"","weight":0.35,"kind":"term"},{"id":"edge:5","source":"req:REQ-PHASE-ORDER","target":"term:transition","relation":"mentions term","evidence":"","weight":0.35,"kind":"term"},{"id":"edge:6","source":"req:REQ-PHASE-ORDER","target":"term:deterministic-order","relation":"mentions term","evidence":"","weight":0.35,"kind":"term"},{"id":"edge:7","source":"interface:FIELD-CURRENT-PHASE","target":"term:phase","relation":"mentions term","evidence":"","weight":0.35,"kind":"term"},{"id":"edge:8","source":"interface:FIELD-CURRENT-PHASE","target":"term:interface","relation":"mentions term","evidence":"","weight":0.35,"kind":"term"},{"id":"edge:9","source":"interface:FIELD-CURRENT-PHASE","target":"term:state","relation":"mentions term","evidence":"","weight":0.35,"kind":"term"},{"id":"edge:10","source":"signal:SIG-PHASE-CHANGED","target":"term:phase","relation":"mentions term","evidence":"","weight":0.35,"kind":"term"},{"id":"edge:11","source":"signal:SIG-PHASE-CHANGED","target":"term:signal","relation":"mentions term","evidence":"","weight":0.35,"kind":"term"},{"id":"edge:12","source":"signal:SIG-PHASE-CHANGED","target":"term:event","relation":"mentions term","evidence":"","weight":0.35,"kind":"term"},{"id":"edge:13","source":"signal:SIG-PHASE-CHANGED","target":"term:transition","relation":"mentions term","evidence":"","weight":0.35,"kind":"term"},{"id":"edge:14","source":"test:TEST-INVALID-TRANSITION","target":"term:transition","relation":"mentions term","evidence":"","weight":0.35,"kind":"term"},{"id":"edge:15","source":"test:TEST-INVALID-TRANSITION","target":"term:validation","relation":"mentions term","evidence":"","weight":0.35,"kind":"term"},{"id":"edge:16","source":"test:TEST-INVALID-TRANSITION","target":"term:negative-test","relation":"mentions term","evidence":"","weight":0.35,"kind":"term"},{"id":"edge:17","source":"req:REQ-ERROR-REPORTING","target":"term:error","relation":"mentions term","evidence":"","weight":0.35,"kind":"term"},{"id":"edge:18","source":"req:REQ-ERROR-REPORTING","target":"term:status","relation":"mentions term","evidence":"","weight":0.35,"kind":"term"},{"id":"edge:19","source":"req:REQ-ERROR-REPORTING","target":"term:validation","relation":"mentions term","evidence":"","weight":0.35,"kind":"term"},{"id":"edge:20","source":"interface:FIELD-STATUS-CODE","target":"term:status","relation":"mentions term","evidence":"","weight":0.35,"kind":"term"},{"id":"edge:21","source":"interface:FIELD-STATUS-CODE","target":"term:error","relation":"mentions term","evidence":"","weight":0.35,"kind":"term"},{"id":"edge:22","source":"interface:FIELD-STATUS-CODE","target":"term:interface","relation":"mentions term","evidence":"","weight":0.35,"kind":"term"},{"id":"edge:23","source":"test:TEST-ERROR-STATUS","target":"term:status","relation":"mentions term","evidence":"","weight":0.35,"kind":"term"},{"id":"edge:24","source":"test:TEST-ERROR-STATUS","target":"term:error","relation":"mentions term","evidence":"","weight":0.35,"kind":"term"},{"id":"edge:25","source":"test:TEST-ERROR-STATUS","target":"term:validation","relation":"mentions term","evidence":"","weight":0.35,"kind":"term"},{"id":"edge:26","source":"req:REQ-THRESHOLD-RANGE","target":"term:threshold","relation":"mentions term","evidence":"","weight":0.35,"kind":"term"},{"id":"edge:27","source":"req:REQ-THRESHOLD-RANGE","target":"term:range","relation":"mentions term","evidence":"","weight":0.35,"kind":"term"},{"id":"edge:28","source":"req:REQ-THRESHOLD-RANGE","target":"term:validation","relation":"mentions term","evidence":"","weight":0.35,"kind":"term"},{"id":"edge:29","source":"interface:FIELD-THRESHOLD","target":"term:threshold","relation":"mentions term","evidence":"","weight":0.35,"kind":"term"},{"id":"edge:30","source":"interface:FIELD-THRESHOLD","target":"term:configuration","relation":"mentions term","evidence":"","weight":0.35,"kind":"term"},{"id":"edge:31","source":"interface:FIELD-THRESHOLD","target":"term:range","relation":"mentions term","evidence":"","weight":0.35,"kind":"term"},{"id":"edge:32","source":"test:TEST-THRESHOLD-BOUNDS","target":"term:threshold","relation":"mentions term","evidence":"","weight":0.35,"kind":"term"},{"id":"edge:33","source":"test:TEST-THRESHOLD-BOUNDS","target":"term:range","relation":"mentions term","evidence":"","weight":0.35,"kind":"term"},{"id":"edge:34","source":"test:TEST-THRESHOLD-BOUNDS","target":"term:negative-test","relation":"mentions term","evidence":"","weight":0.35,"kind":"term"},{"id":"edge:35","source":"decision:DEC-STATE-NAMING","target":"term:phase","relation":"mentions term","evidence":"","weight":0.35,"kind":"term"},{"id":"edge:36","source":"decision:DEC-STATE-NAMING","target":"term:state","relation":"mentions term","evidence":"","weight":0.35,"kind":"term"},{"id":"edge:37","source":"decision:DEC-STATE-NAMING","target":"term:naming","relation":"mentions term","evidence":"","weight":0.35,"kind":"term"},{"id":"edge:38","source":"wiki:operation-lifecycle","target":"req:REQ-PHASE-ORDER","relation":"explains requirement context","evidence":"docs/wiki/process-overview.md#lifecycle","weight":0.8,"kind":"explicit"},{"id":"edge:39","source":"wiki:operation-lifecycle","target":"decision:DEC-STATE-NAMING","relation":"uses naming decision","evidence":"docs/wiki/process-overview.md#naming","weight":0.7,"kind":"explicit"},{"id":"edge:40","source":"req:REQ-PHASE-ORDER","target":"interface:FIELD-CURRENT-PHASE","relation":"implemented by field","evidence":"requirements.csv#row-101","weight":1.0,"kind":"explicit"},{"id":"edge:41","source":"req:REQ-PHASE-ORDER","target":"test:TEST-INVALID-TRANSITION","relation":"verified by test","evidence":"test_plan.csv#row-8","weight":0.9,"kind":"explicit"},{"id":"edge:42","source":"req:REQ-PHASE-ORDER","target":"signal:SIG-PHASE-CHANGED","relation":"observable through signal","evidence":"signal_catalog.csv#phase-changed","weight":0.8,"kind":"explicit"},{"id":"edge:43","source":"interface:FIELD-CURRENT-PHASE","target":"signal:SIG-PHASE-CHANGED","relation":"updates signal payload","evidence":"contracts/interface.yaml#current_phase","weight":0.8,"kind":"explicit"},{"id":"edge:44","source":"interface:FIELD-CURRENT-PHASE","target":"decision:DEC-STATE-NAMING","relation":"follows naming decision","evidence":"decisions/0003-state-naming.md","weight":0.6,"kind":"explicit"},{"id":"edge:45","source":"signal:SIG-PHASE-CHANGED","target":"test:TEST-INVALID-TRANSITION","relation":"observed during test","evidence":"test_plan.csv#row-8","weight":0.7,"kind":"explicit"},{"id":"edge:46","source":"test:TEST-INVALID-TRANSITION","target":"req:REQ-ERROR-REPORTING","relation":"also verifies requirement","evidence":"test_plan.csv#row-9","weight":0.5,"kind":"explicit"},{"id":"edge:47","source":"req:REQ-ERROR-REPORTING","target":"interface:FIELD-STATUS-CODE","relation":"implemented by field","evidence":"requirements.csv#row-118","weight":0.9,"kind":"explicit"},{"id":"edge:48","source":"req:REQ-ERROR-REPORTING","target":"test:TEST-ERROR-STATUS","relation":"verified by test","evidence":"test_plan.csv#row-14","weight":0.9,"kind":"explicit"},{"id":"edge:49","source":"interface:FIELD-STATUS-CODE","target":"test:TEST-ERROR-STATUS","relation":"checked by test","evidence":"test_plan.csv#row-14","weight":0.7,"kind":"explicit"},{"id":"edge:50","source":"req:REQ-THRESHOLD-RANGE","target":"interface:FIELD-THRESHOLD","relation":"implemented by field","evidence":"requirements.csv#row-143","weight":1.0,"kind":"explicit"},{"id":"edge:51","source":"req:REQ-THRESHOLD-RANGE","target":"test:TEST-THRESHOLD-BOUNDS","relation":"verified by test","evidence":"test_plan.csv#row-21","weight":0.9,"kind":"explicit"},{"id":"edge:52","source":"interface:FIELD-THRESHOLD","target":"test:TEST-THRESHOLD-BOUNDS","relation":"checked by test","evidence":"test_plan.csv#row-21","weight":0.7,"kind":"explicit"},{"id":"edge:53","source":"decision:DEC-STATE-NAMING","target":"req:REQ-PHASE-ORDER","relation":"supports wording","evidence":"decisions/0003-state-naming.md#impact","weight":0.7,"kind":"explicit"}],"recordCount":12,"termCount":16}</script>
+  <script>
+const DATA = JSON.parse(document.getElementById("graph-data").textContent);
+const canvas = document.getElementById("graphCanvas");
+const ctx = canvas.getContext("2d");
+const searchInput = document.getElementById("searchInput");
+const sideTitle = document.getElementById("sideTitle");
+const sideStats = document.getElementById("sideStats");
+const sideContent = document.getElementById("sideContent");
+const hud = document.getElementById("hud");
+const reviewKey = `lrgv2:${DATA.datasetId}:reviews`;
+
+const typeColors = {
+  wiki: "#2563eb",
+  requirement: "#0f766e",
+  interface_field: "#7c3aed",
+  signal: "#d97706",
+  test: "#16a34a",
+  decision: "#be123c",
+  term: "#64748b",
+  unresolved: "#71717a"
+};
+
+const nodes = DATA.nodes.map((node, index) => {
+  const angle = index * 2.399963229728653;
+  const radius = 80 + 12 * Math.sqrt(index + 1);
+  return {
+    ...node,
+    x: Math.cos(angle) * radius,
+    y: Math.sin(angle) * radius,
+    vx: 0,
+    vy: 0,
+    r: node.type === "term" ? 8 : 12 + Math.min(8, Math.sqrt(node.degree || 0) * 1.7),
+    score: 0
+  };
+});
+const nodeById = new Map(nodes.map(node => [node.id, node]));
+const edges = DATA.edges
+  .filter(edge => nodeById.has(edge.source) && nodeById.has(edge.target))
+  .map(edge => ({ ...edge, sourceNode: nodeById.get(edge.source), targetNode: nodeById.get(edge.target) }));
+const adjacency = new Map(nodes.map(node => [node.id, []]));
+for (const edge of edges) {
+  adjacency.get(edge.source).push({ edge, other: edge.target });
+  adjacency.get(edge.target).push({ edge, other: edge.source });
+}
+
+let reviews = loadReviews();
+const state = {
+  query: "phase",
+  selectedId: null,
+  matches: [],
+  visibleIds: new Set(),
+  scale: 1,
+  offsetX: 0,
+  offsetY: 0,
+  pointer: null,
+  moved: false,
+  width: 1,
+  height: 1
+};
+
+function loadReviews() {
+  try {
+    const raw = localStorage.getItem(reviewKey);
+    if (raw) return JSON.parse(raw);
+  } catch (error) {}
+  return { nodes: {}, edges: {}, missingLinks: [] };
+}
+
+function saveReviews() {
+  try {
+    localStorage.setItem(reviewKey, JSON.stringify(reviews));
+  } catch (error) {}
+}
+
+function normalize(value) {
+  return String(value || "").toLowerCase().replace(/[^a-z0-9:_\-]+/g, " ").trim();
+}
+
+function esc(value) {
+  return String(value ?? "").replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[char]));
+}
+
+function resize() {
+  const rect = canvas.getBoundingClientRect();
+  const dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
+  canvas.width = Math.floor(rect.width * dpr);
+  canvas.height = Math.floor(rect.height * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  state.width = rect.width;
+  state.height = rect.height;
+  state.offsetX = state.offsetX || rect.width / 2;
+  state.offsetY = state.offsetY || rect.height / 2;
+}
+
+function searchScore(node, query) {
+  const q = normalize(query);
+  if (!q) return 1;
+  const tokens = q.split(/\s+/).filter(Boolean);
+  const id = normalize(node.id);
+  const title = normalize(node.title);
+  const summary = normalize(node.summary);
+  const terms = normalize((node.terms || []).join(" "));
+  const aliases = normalize((node.aliases || []).join(" "));
+  const evidence = normalize((node.evidence || []).map(item => `${item.label} ${item.path}`).join(" "));
+  const text = normalize(node.search_text);
+  let score = 0;
+  for (const token of tokens) {
+    if (id === token || title === token) score += 100;
+    if (id.includes(token)) score += 35;
+    if (title.includes(token)) score += 30;
+    if (terms.split(/\s+/).includes(token)) score += 28;
+    if (terms.includes(token)) score += 20;
+    if (aliases.split(/\s+/).includes(token)) score += 24;
+    if (aliases.includes(token)) score += 18;
+    if (summary.includes(token)) score += 10;
+    if (evidence.includes(token)) score += 8;
+    if (text.includes(token)) score += 4;
+  }
+  if (score > 0) score += Math.min(12, node.degree || 0) * 0.25;
+  return score;
+}
+
+function computeSearch() {
+  const q = state.query;
+  const scored = [];
+  for (const node of nodes) {
+    node.score = searchScore(node, q);
+    if (!q || node.score > 0) scored.push(node);
+  }
+  scored.sort((a, b) => b.score - a.score || b.degree - a.degree || a.title.localeCompare(b.title));
+  state.matches = q ? scored.slice(0, 60).map(node => node.id) : [];
+  state.visibleIds = computeVisibleIds(scored);
+}
+
+function computeVisibleIds(scored) {
+  const visible = new Set();
+  if (!state.query) {
+    for (const node of nodes) visible.add(node.id);
+    return visible;
+  }
+  for (const node of scored.slice(0, 36)) {
+    visible.add(node.id);
+    for (const link of adjacency.get(node.id) || []) visible.add(link.other);
+  }
+  if (state.selectedId) {
+    visible.add(state.selectedId);
+    for (const link of adjacency.get(state.selectedId) || []) visible.add(link.other);
+  }
+  return visible;
+}
+
+function directIds(id) {
+  return new Set((adjacency.get(id) || []).map(item => item.other).concat(id ? [id] : []));
+}
+
+function activeIds() {
+  if (!state.selectedId) return new Set(state.visibleIds);
+  return directIds(state.selectedId);
+}
+
+function worldFromScreen(clientX, clientY) {
+  const rect = canvas.getBoundingClientRect();
+  return {
+    x: (clientX - rect.left - state.offsetX) / state.scale,
+    y: (clientY - rect.top - state.offsetY) / state.scale
+  };
+}
+
+function screenFromWorld(node) {
+  return {
+    x: node.x * state.scale + state.offsetX,
+    y: node.y * state.scale + state.offsetY
+  };
+}
+
+function hitTest(clientX, clientY) {
+  const rect = canvas.getBoundingClientRect();
+  const sx = clientX - rect.left;
+  const sy = clientY - rect.top;
+  const visibleNodes = nodes.filter(node => state.visibleIds.has(node.id));
+  for (let i = visibleNodes.length - 1; i >= 0; i -= 1) {
+    const node = visibleNodes[i];
+    const p = screenFromWorld(node);
+    const radius = Math.max(12, node.r * state.scale + 5);
+    const dx = sx - p.x;
+    const dy = sy - p.y;
+    if (dx * dx + dy * dy <= radius * radius) return node;
+  }
+  return null;
+}
+
+function tick() {
+  const visibleNodes = nodes.filter(node => state.visibleIds.has(node.id));
+  const visibleSet = state.visibleIds;
+  for (let i = 0; i < visibleNodes.length; i += 1) {
+    const a = visibleNodes[i];
+    for (let j = i + 1; j < visibleNodes.length; j += 1) {
+      const b = visibleNodes[j];
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const dist2 = Math.max(40, dx * dx + dy * dy);
+      const force = 110 / dist2;
+      const fx = dx * force;
+      const fy = dy * force;
+      a.vx -= fx;
+      a.vy -= fy;
+      b.vx += fx;
+      b.vy += fy;
+    }
+  }
+  for (const edge of edges) {
+    if (!visibleSet.has(edge.source) || !visibleSet.has(edge.target)) continue;
+    const a = edge.sourceNode;
+    const b = edge.targetNode;
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const dist = Math.max(1, Math.hypot(dx, dy));
+    const target = edge.kind === "term" ? 82 : 132;
+    const pull = (dist - target) * 0.0019 * (edge.weight || 1);
+    const fx = dx * pull;
+    const fy = dy * pull;
+    a.vx += fx;
+    a.vy += fy;
+    b.vx -= fx;
+    b.vy -= fy;
+  }
+  const now = performance.now() * 0.001;
+  for (const node of visibleNodes) {
+    if (state.pointer && state.pointer.node === node) continue;
+    node.vx += -node.x * 0.0007 + Math.sin(now + node.id.length) * 0.003;
+    node.vy += -node.y * 0.0007 + Math.cos(now * 0.8 + node.title.length) * 0.003;
+    node.vx *= 0.86;
+    node.vy *= 0.86;
+    node.x += node.vx;
+    node.y += node.vy;
+  }
+}
+
+function edgeOpacity(edge, activeSet) {
+  if (!state.visibleIds.has(edge.source) || !state.visibleIds.has(edge.target)) return 0;
+  if (!state.selectedId) return 0.52;
+  return activeSet.has(edge.source) && activeSet.has(edge.target) ? 0.9 : 0.08;
+}
+
+function draw() {
+  ctx.clearRect(0, 0, state.width, state.height);
+  drawGrid();
+  const activeSet = activeIds();
+  ctx.save();
+  ctx.translate(state.offsetX, state.offsetY);
+  ctx.scale(state.scale, state.scale);
+  ctx.lineCap = "round";
+  for (const edge of edges) {
+    const alpha = edgeOpacity(edge, activeSet);
+    if (!alpha) continue;
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = reviewColor(reviews.edges[edge.id]) || (edge.kind === "term" ? "#b9c2d0" : "#7b8aa0");
+    ctx.lineWidth = (edge.kind === "term" ? 0.8 : 1.5 + (edge.weight || 1)) / state.scale;
+    ctx.beginPath();
+    ctx.moveTo(edge.sourceNode.x, edge.sourceNode.y);
+    ctx.lineTo(edge.targetNode.x, edge.targetNode.y);
+    ctx.stroke();
+  }
+  for (const node of nodes) {
+    if (!state.visibleIds.has(node.id)) continue;
+    const active = activeSet.has(node.id);
+    const matched = state.matches.includes(node.id);
+    ctx.globalAlpha = active ? 1 : 0.16;
+    ctx.fillStyle = typeColors[node.type] || "#475467";
+    ctx.beginPath();
+    ctx.arc(node.x, node.y, node.r, 0, Math.PI * 2);
+    ctx.fill();
+    if (matched || node.id === state.selectedId) {
+      ctx.globalAlpha = active ? 0.95 : 0.25;
+      ctx.strokeStyle = node.id === state.selectedId ? "#111827" : "#2563eb";
+      ctx.lineWidth = (node.id === state.selectedId ? 3 : 2) / state.scale;
+      ctx.beginPath();
+      ctx.arc(node.x, node.y, node.r + 5, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    const status = reviews.nodes[node.id] || node.review_status;
+    if (status && status !== "unreviewed") {
+      ctx.globalAlpha = active ? 1 : 0.18;
+      ctx.fillStyle = reviewColor(status);
+      ctx.beginPath();
+      ctx.arc(node.x + node.r * 0.65, node.y - node.r * 0.65, Math.max(3, node.r * 0.28), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  ctx.globalAlpha = 1;
+  for (const node of nodes) {
+    if (!state.visibleIds.has(node.id)) continue;
+    const active = activeSet.has(node.id);
+    if (!active && state.selectedId) continue;
+    ctx.fillStyle = active ? "#101828" : "#667085";
+    ctx.font = `${Math.max(10, 12 / state.scale)}px Segoe UI, Arial`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    const label = node.title.length > 28 ? `${node.title.slice(0, 25)}...` : node.title;
+    ctx.fillText(label, node.x, node.y + node.r + 6);
+  }
+  ctx.restore();
+}
+
+function drawGrid() {
+  ctx.save();
+  ctx.strokeStyle = "rgba(120, 135, 160, 0.12)";
+  ctx.lineWidth = 1;
+  const step = 40 * state.scale;
+  if (step >= 16) {
+    const startX = ((state.offsetX % step) + step) % step;
+    const startY = ((state.offsetY % step) + step) % step;
+    for (let x = startX; x < state.width; x += step) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, state.height);
+      ctx.stroke();
+    }
+    for (let y = startY; y < state.height; y += step) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(state.width, y);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
+function reviewColor(status) {
+  if (status === "valid") return "#0f766e";
+  if (status === "needs-review") return "#d97706";
+  if (status === "wrong") return "#be123c";
+  return "";
+}
+
+function render() {
+  computeSearch();
+  updatePanel();
+  updateHud();
+}
+
+function updateHud() {
+  const reviewedNodes = Object.keys(reviews.nodes || {}).length;
+  const reviewedEdges = Object.keys(reviews.edges || {}).length;
+  hud.innerHTML = [
+    `<span class="pill">${state.visibleIds.size} visible nodes</span>`,
+    `<span class="pill">${state.matches.length} ranked matches</span>`,
+    `<span class="pill">${reviewedNodes} node reviews</span>`,
+    `<span class="pill">${reviewedEdges} edge reviews</span>`,
+    `<span class="pill">${reviews.missingLinks.length} missing-link notes</span>`
+  ].join("");
+}
+
+function typeTag(type) {
+  return `<span class="tag type" style="background:${typeColors[type] || "#475467"}">${esc(type)}</span>`;
+}
+
+function reviewButtons(kind, id, current) {
+  return `<div class="review-row">
+    ${["valid", "needs-review", "wrong"].map(status => `<button class="chip-btn ${current === status ? "active" : ""}" data-action="review" data-kind="${kind}" data-id="${esc(id)}" data-status="${status}">${status}</button>`).join("")}
+  </div>`;
+}
+
+function connectionItems(id) {
+  const items = adjacency.get(id) || [];
+  const explicitFirst = [...items].sort((a, b) => (a.edge.kind === "term") - (b.edge.kind === "term"));
+  if (!explicitFirst.length) return `<div class="empty">No direct connections.</div>`;
+  return `<div class="list">${explicitFirst.map(({ edge, other }) => {
+    const node = nodeById.get(other);
+    const status = reviews.edges[edge.id] || "unreviewed";
+    return `<div class="item">
+      <button class="linkish" data-action="select" data-id="${esc(other)}">${esc(node.title)}</button>
+      <div class="small">${esc(edge.relation)} / ${esc(edge.kind)}${edge.evidence ? ` / ${esc(edge.evidence)}` : ""}</div>
+      ${reviewButtons("edge", edge.id, status)}
+    </div>`;
+  }).join("")}</div>`;
+}
+
+function twoHopItems(id) {
+  const paths = [];
+  const seen = new Set();
+  for (const first of adjacency.get(id) || []) {
+    for (const second of adjacency.get(first.other) || []) {
+      if (second.other === id) continue;
+      const key = `${first.other}->${second.other}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      paths.push({ via: first.other, target: second.other, first: first.edge, second: second.edge });
+    }
+  }
+  paths.sort((a, b) => (nodeById.get(b.target).degree || 0) - (nodeById.get(a.target).degree || 0));
+  if (!paths.length) return `<div class="empty">No two-hop paths.</div>`;
+  return `<div class="list">${paths.slice(0, 12).map(path => {
+    const via = nodeById.get(path.via);
+    const target = nodeById.get(path.target);
+    return `<div class="item">
+      <button class="linkish" data-action="select" data-id="${esc(path.target)}">${esc(target.title)}</button>
+      <div class="small">${esc(nodeById.get(id).title)} -> ${esc(via.title)} -> ${esc(target.title)}</div>
+      <div class="small">${esc(path.first.relation)} / ${esc(path.second.relation)}</div>
+    </div>`;
+  }).join("")}</div>`;
+}
+
+function evidenceItems(node) {
+  if (!node.evidence || !node.evidence.length) return `<div class="empty">No evidence reference.</div>`;
+  return `<div class="list">${node.evidence.map(item => `<div class="item"><strong>${esc(item.label)}</strong><div class="small">${esc(item.path)}</div></div>`).join("")}</div>`;
+}
+
+function searchResults() {
+  const ids = state.query ? state.matches.slice(0, 18) : nodes.slice().sort((a, b) => b.degree - a.degree).slice(0, 18).map(node => node.id);
+  if (!ids.length) return `<div class="empty">No ranked results.</div>`;
+  return `<div class="list">${ids.map(id => {
+    const node = nodeById.get(id);
+    return `<div class="item">
+      <button class="linkish" data-action="select" data-id="${esc(id)}">${esc(node.title)}</button>
+      <div class="small">${esc(node.id)} / score ${node.score.toFixed(1)} / degree ${node.degree || 0}</div>
+    </div>`;
+  }).join("")}</div>`;
+}
+
+function connectorHints() {
+  const ranked = nodes.filter(node => node.type !== "term").slice().sort((a, b) => b.explicit_degree - a.explicit_degree || b.degree - a.degree).slice(0, 8);
+  return `<div class="list">${ranked.map(node => `<div class="item">
+    <button class="linkish" data-action="select" data-id="${esc(node.id)}">${esc(node.title)}</button>
+    <div class="small">explicit links ${node.explicit_degree || 0} / total degree ${node.degree || 0}</div>
+  </div>`).join("")}</div>`;
+}
+
+function missingLinkForm(node) {
+  if (!node || node.type === "term") return "";
+  return `<div class="section">
+    <h3>Missing Link</h3>
+    <div class="form-grid">
+      <input class="input" id="missingTarget" list="nodeIds" placeholder="target record id" />
+      <input class="input" id="missingRelation" placeholder="relation label" />
+      <input class="input" id="missingEvidence" placeholder="optional evidence reference" />
+      <button class="btn" data-action="add-missing">Add Suggestion</button>
+    </div>
+  </div>`;
+}
+
+function updatePanel() {
+  sideStats.innerHTML = [
+    `<span class="stat">${DATA.recordCount} records</span>`,
+    `<span class="stat">${DATA.termCount} terms</span>`,
+    `<span class="stat">${edges.length} edges</span>`
+  ].join("");
+  const node = state.selectedId ? nodeById.get(state.selectedId) : null;
+  if (!node) {
+    sideTitle.textContent = "Search Review";
+    sideContent.innerHTML = `
+      <div class="section"><h3>Ranked Results</h3>${searchResults()}</div>
+      <div class="section"><h3>Connector Hints</h3>${connectorHints()}</div>
+      <div class="section"><h3>Review Export</h3><button class="btn primary" data-action="export-review">Export Review JSON</button></div>
+    `;
+    return;
+  }
+  sideTitle.textContent = "Node Detail";
+  const status = reviews.nodes[node.id] || node.review_status || "unreviewed";
+  sideContent.innerHTML = `
+    <div class="section">
+      <h3>Selected</h3>
+      <p class="title">${esc(node.title)}</p>
+      <p class="summary">${esc(node.summary)}</p>
+      <div class="meta">${typeTag(node.type)}<span class="tag">${esc(node.id)}</span><span class="tag">degree ${node.degree || 0}</span><span class="tag">explicit ${node.explicit_degree || 0}</span></div>
+      <div class="meta">${(node.terms || []).map(term => `<span class="tag">${esc(term)}</span>`).join("")}</div>
+      ${(node.aliases || []).length ? `<div class="meta">${node.aliases.map(alias => `<span class="tag">alias: ${esc(alias)}</span>`).join("")}</div>` : ""}
+      ${reviewButtons("node", node.id, status)}
+    </div>
+    <div class="section"><h3>Direct Connections</h3>${connectionItems(node.id)}</div>
+    <div class="section"><h3>Two-Hop Paths</h3>${twoHopItems(node.id)}</div>
+    <div class="section"><h3>Evidence</h3>${evidenceItems(node)}</div>
+    ${missingLinkForm(node)}
+    <div class="section"><h3>Review Export</h3><button class="btn primary" data-action="export-review">Export Review JSON</button></div>
+  `;
+}
+
+function setSelected(id) {
+  if (!nodeById.has(id)) return;
+  state.selectedId = id;
+  render();
+}
+
+function clearSelected() {
+  state.selectedId = null;
+  render();
+}
+
+function addMissingLink() {
+  const source = state.selectedId;
+  const target = document.getElementById("missingTarget")?.value.trim();
+  const relation = document.getElementById("missingRelation")?.value.trim() || "related to";
+  const evidence = document.getElementById("missingEvidence")?.value.trim() || "";
+  if (!source || !target) return;
+  reviews.missingLinks.push({ source, target, relation, evidence, createdAt: new Date().toISOString() });
+  saveReviews();
+  updatePanel();
+  updateHud();
+}
+
+function exportReviews() {
+  const payload = {
+    datasetLabel: DATA.datasetLabel,
+    datasetId: DATA.datasetId,
+    exportedAt: new Date().toISOString(),
+    reviews
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `relation-review-${DATA.datasetId}.json`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+document.addEventListener("click", event => {
+  const button = event.target.closest("[data-action]");
+  if (!button) return;
+  const action = button.dataset.action;
+  if (action === "select") setSelected(button.dataset.id);
+  if (action === "review") {
+    const kind = button.dataset.kind;
+    const id = button.dataset.id;
+    const status = button.dataset.status;
+    if (kind === "node") reviews.nodes[id] = status;
+    if (kind === "edge") reviews.edges[id] = status;
+    saveReviews();
+    updatePanel();
+    updateHud();
+  }
+  if (action === "add-missing") addMissingLink();
+  if (action === "export-review") exportReviews();
+});
+
+searchInput.addEventListener("input", event => {
+  state.query = event.target.value.trim();
+  render();
+});
+document.getElementById("clearSearch").addEventListener("click", () => {
+  searchInput.value = "";
+  state.query = "";
+  clearSelected();
+});
+document.getElementById("clearSelection").addEventListener("click", clearSelected);
+
+canvas.addEventListener("pointerdown", event => {
+  canvas.setPointerCapture(event.pointerId);
+  const hit = hitTest(event.clientX, event.clientY);
+  const world = worldFromScreen(event.clientX, event.clientY);
+  state.moved = false;
+  state.pointer = {
+    id: event.pointerId,
+    node: hit,
+    startX: event.clientX,
+    startY: event.clientY,
+    lastX: event.clientX,
+    lastY: event.clientY,
+    worldOffsetX: hit ? hit.x - world.x : 0,
+    worldOffsetY: hit ? hit.y - world.y : 0
+  };
+  if (hit) setSelected(hit.id);
+  canvas.classList.add("dragging");
+  event.preventDefault();
+});
+
+canvas.addEventListener("pointermove", event => {
+  if (!state.pointer || state.pointer.id !== event.pointerId) return;
+  const dx = event.clientX - state.pointer.lastX;
+  const dy = event.clientY - state.pointer.lastY;
+  if (Math.hypot(event.clientX - state.pointer.startX, event.clientY - state.pointer.startY) > 3) state.moved = true;
+  if (state.pointer.node) {
+    const world = worldFromScreen(event.clientX, event.clientY);
+    state.pointer.node.x = world.x + state.pointer.worldOffsetX;
+    state.pointer.node.y = world.y + state.pointer.worldOffsetY;
+    state.pointer.node.vx = 0;
+    state.pointer.node.vy = 0;
+  } else {
+    state.offsetX += dx;
+    state.offsetY += dy;
+  }
+  state.pointer.lastX = event.clientX;
+  state.pointer.lastY = event.clientY;
+  event.preventDefault();
+});
+
+canvas.addEventListener("pointerup", event => {
+  if (state.pointer && state.pointer.id === event.pointerId) {
+    if (!state.pointer.node && !state.moved) clearSelected();
+    state.pointer = null;
+  }
+  canvas.classList.remove("dragging");
+});
+
+canvas.addEventListener("wheel", event => {
+  const before = worldFromScreen(event.clientX, event.clientY);
+  const factor = event.deltaY < 0 ? 1.1 : 0.9;
+  state.scale = Math.max(0.35, Math.min(2.7, state.scale * factor));
+  const rect = canvas.getBoundingClientRect();
+  state.offsetX = event.clientX - rect.left - before.x * state.scale;
+  state.offsetY = event.clientY - rect.top - before.y * state.scale;
+  event.preventDefault();
+}, { passive: false });
+
+function animate() {
+  tick();
+  draw();
+  requestAnimationFrame(animate);
+}
+
+function init() {
+  document.getElementById("datasetLabel").textContent = DATA.datasetLabel;
+  document.getElementById("nodeIds").innerHTML = nodes
+    .filter(node => node.kind === "record")
+    .map(node => `<option value="${esc(node.id)}">${esc(node.title)}</option>`)
+    .join("");
+  searchInput.value = state.query;
+  resize();
+  render();
+  animate();
+}
+
+window.addEventListener("resize", resize);
+window.relationGraphApp = {
+  getCurrent: () => ({
+    datasetId: DATA.datasetId,
+    query: state.query,
+    selectedId: state.selectedId,
+    visibleNodeCount: state.visibleIds.size,
+    matchCount: state.matches.length,
+    nodeCount: nodes.length,
+    edgeCount: edges.length,
+    reviewCounts: {
+      nodes: Object.keys(reviews.nodes).length,
+      edges: Object.keys(reviews.edges).length,
+      missingLinks: reviews.missingLinks.length
+    }
+  }),
+  search: query => {
+    searchInput.value = query;
+    state.query = String(query || "").trim();
+    render();
+  },
+  selectNode: setSelected,
+  clearSelection: clearSelected,
+  setNodeReview: (id, status) => {
+    reviews.nodes[id] = status;
+    saveReviews();
+    render();
+  },
+  addMissingLink: (source, target, relation, evidence = "") => {
+    reviews.missingLinks.push({ source, target, relation, evidence, createdAt: new Date().toISOString() });
+    saveReviews();
+    render();
+  },
+  exportReviewObject: () => ({ datasetId: DATA.datasetId, reviews })
+};
+init();
+</script>
+</body>
+</html>
